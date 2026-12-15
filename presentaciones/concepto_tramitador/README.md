@@ -5,7 +5,9 @@ Veintinueve fichas, cada una un HTML autónomo en `fichas/`, compiladas en un so
 (principios, estructura, motores y ayudas), no el estado de implementación. Los ejemplos de
 las fichas (tipos de expediente, listados, tareas) son esquemas.
 
-Parte del documento `Concepto_de_tramitador.txt` y sigue el formato de `../fundamentos/`.
+Parte del documento original, conservado tal cual en
+[`docs/historial/CONCEPTO_TRAMITADOR_2026-12-15.txt`](../../docs/historial/CONCEPTO_TRAMITADOR_2026-12-15.txt),
+y sigue el formato de `../fundamentos/`.
 
 ## Orden
 

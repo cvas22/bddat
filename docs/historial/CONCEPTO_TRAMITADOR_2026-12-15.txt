@@ -1,0 +1,145 @@
+ÍNDICE
+
+PROPÓSITO DE ESTE DOCUMENTO
+TRAMITADOR RÍGIDO vs TRAMITADOR LIBERTAD TOTAL
+PRINCIPIOS DE DISEÑO
+ESTRUCTURA DE UN PROCEDIMIENTO ADMINISTRATIVO GENÉRICO
+EL CONTEXTO DE UN EXPEDIENTE
+EL MOTOR DE REGLAS Y PLAZOS
+EL CONTEXTO EN LA GENERACION DE ESCRITOS
+LAS AYUDAS AL USUARIO TRAMITADOR
+LAS AYUDAS AL USUARIO SUPERVISOR
+
+PROPÓSITO DE ESTE DOCUMENTO
+
+Durante la concepción del proyecto BDDAT se realizó un proceso previo de abstracción de como debería abordar la creación de un sistema de tramitación de expedientes. La complejidad de los expedientes de autorizaciones de alta tensión me llevó a intentar cubrir las necesidades que nos encontramos en el día a día. En este documento se va a describir ese proceso de abstracción, y como se ha diseñado el tramitador para cubrir lo más ampliamente posible lo que se necesita con lo que se puede programar de forma acotada. También cubre las necesidades de ayudas particularizadas para la tramitación simultánea de muchos expedientes por la misma persona, así como la ayuda a la visualización del estado del expediente en su conjunto por parte del usuario.
+El segundo objeto de este documento es conseguir trasmitir a la ADA el concepto de tramitador que he gestado a fin de que se alineen en ese sentido y que no tengan que recorrer el camino que se ha recorrido.
+
+TRAMITADOR RÍGIDO vs TRAMITADOR LIBERTAD TOTAL
+
+Los programas informáticos que sirven para controlar procesos que son gobernados por personas (de momento) tienen diversas formas de abordar el mismo problema con distintos puntos de vista. 
+
+Un proceso cuyos datos de partidas son completos y cuyo tratamiento de datos es estocástico, no necesita más que un diagrama de flujo donde se toman las decisiones de todos los posibles casos y se llega a una situación final. Es el ejemplo de una receta de cocina. Ingredientes, tiempo, calor, etc. y solo hay que ejecutar el proceso para obtener el plato cocinado. La alternativa al proceso rígido (siguiendo con el ejemplo de cocinar un plato) sería, en lugar de seguir la receta de forma ordenada y rígida, permitir al cocinero de elegir los ingredientes, los tiempos, etc. y realizar la un cocinado a su manera, donde el plato obtenido sea parecido. La pericia del cocinero es lo que determina si el plato es comestible, o simplemente se ha terminado o dejado a medias. 
+Las ventajas del primero es que el plato siempre sale más o menos igual y en el tiempo estipulado, pero sin embargo tiene el inconveniente de que si te falta un solo ingrediente no es posible hacer una variante del plato porque no está contemplado en el procedimiento. 
+Las ventajas del segundo es que puedes completar un plato válido si hay carencia de alguno de los ingredientes o requisitos, pero sin embargo hay una dependencia de la pericia del cocinero que puede no llegar a conseguir un plato en condiciones si no dispone de la experiencia adecuada.
+
+En un procedimiento administrativo pasa algo similar, con la salvedad de que el resultado final y todo el proceso está vigilado por la normativa y el margen de discrecionalidad existe pero es limitado. Además hay un factor real, que recientemente ha cobrado mucha relevancia y es que las normas cambian más rápidamente que lo que da tiempo a adaptarse por lo que esos cambios requieren agilidad de respuesta desde la administración para su aplicación correcta en cada momento.
+
+Dicho eso y yendo al terreno concreto de la tramitación de expedientes la tramitación de un procedimiento sencillo sería por ejemplo el de la concesión de una beca. Es un caso de procedimiento que podría implementarse en un tramitador que fuese completamente rígido porque el proceso solo tiene una ramificación opcional y confluye hacia el mismo final en cualquier caso.
+
+Solicitud>Comprobación Documental>Subsanación(opcional)>Resolución.
+
+Sin embargo hay procedimientos mucho más complejos, con ramificaciones en paralelo, respuestas posibles o no posibles que no permiten a priori crear un tramitador rígido con flujo predefinido. Es necesario que el flujo de tramitación sea flexible. Pero claro, una flexibilidad absoluta donde cada usuario hace lo que quiere en cada momento no es realmente un tramitador, es un sistema de ayuda de plantillas y registrador de datos, pero no permite hacer un seguimiento, ni tampoco evitar errores legales o situaciones imposibles. 
+Encontrar el punto dulce entre la flexibilidad absoluta y la máxima rigidez es el reto que creo que he conseguido con el tramitador BDDAT.
+
+PRINCIPIOS DE DISEÑO
+
+Los principios de diseño que se han establecido para poder sentar las bases son:
+
+P#1 =TODO ESTÁ PERMITIDO, EXCEPTO LO EXPRESAMENTE PROHIBIDO=
+Este principio está basado en que lo que se prohíbe hacer debe tener un fundamento legal. "No se puede resolver si no se ha terminado la información pública"; "Un expediente de renovable debe tener hecho el trámite de 'admisión a trámite'", etc. Este principio lo que hace es que el usuario puede ir avanzando en la tramitación siempre que no haya una regla que lo impida. Este principio es universal para cualquier procedimiento.
+
+P#2 =EL DOCUMENTO ES EL NÚCLEO DEL EXPEDIENTE=
+El artículo 70 de la Ley de procedimiento administrativo define lo que debe o no debe ir en un expediente administrativo. Así pues los documentos son los datos que se mueven y se relacionan en el expediente. Todo gira entorno al documento.
+
+P#3 =UNA SOLA FUENTE DE LA VERDAD=
+Ocurre a menudo que los datos se suelen repetir en distintos sitios, por tenerlos a mano en una vista del expediente o por comodidad. Esto produce un riesgo de divergencia de la información inasumible, lo que implica que siempre que siempre se tenderá a no duplicar el mismo dato en dos sitios, si se necesita en otro sitio es una consulta a la fuente de la verdad. Si el dato es elaborado y susceptible de envejecer respecto a la realidad, siempre se prefiere recalcular la elaboración a mostrar un dato obsoleto.
+
+P#4 =LOS PLAZOS Y FECHAS COMO IMPULSO DEL PROCEDIMIENTO=
+Todo procedimiento administrativo está gobernado por los plazos y las fechas de los actos. Las fechas definen el cuándo y los plazos el cuánto. Los plazos vienen definido por la normativa por lo que un plazo siempre debe estar acompañado de una referencia legal que lo ampare. Uno datos que pueden condicionar el la aparición de bloqueos o permisos dados por el principio #1 son precisamente las fechas y sus plazos, los cuales pueden permitir o prohibir ciertos caminos del procedimiento.
+
+P#5 =EL SISTEMA NO BLOQUEA DE FORMA ABSOLUTA, SIEMPRE DEBE HABER UNA FORMA DE CONTINUAR=
+Es conocido que en algunos tramitadores se puede llegar a un callejón sin salida porque el sistema no permite desbloquear la situación creada o la situación real no refleja lo que el sistema espera. El principio dice que siempre debe existir una forma de desbloquear la situación. En los casos en los que el bloqueo implique saltarse una norma (la que produce el bloqueo) el sistema obligaría al usuario a escribir el motivo que se registra. Hay otros bloqueos que son estructurales, que no responden a una regla normativa si no a que la estructura interna de los registros se completen antes de poder hacer una validación con ellos. Estos bloqueos los denomino invariantes estructurales. No es posible escapar de ellos porque dejarían el sistema inservible. La única forma es deshacer el camino con borrados o escrituras controladas y que el usuario podrá hacer siempre. 
+
+P#6 =EL SISTEMA RESPONDE RÁPIDO A LOS CAMBIOS NORMATIVOS=
+La realidad actual es que las normas cambian de forma muy dinámica últimamente y resulta necesario que el sistema de tramitación de expedientes tenga una respuesta ágil a esos cambios. El principio de rápida respuesta implica que la creación de un tipo de expediente, solicitud, fase o trámite, la activación/desactivación o creación de una regla o la modificación de un plazo legal se pueda realizar sin necesidad de cambio en código del sistema (sin intervención de informática) solo mediante la modificación de las tablas. Esto no es absolutamente configurable, pero en la medida que sea posible y responda a cambios legales, debería serlo.
+
+ESTRUCTURA DE UN PROCEDIMIENTO ADMINISTRATIVO GENÉRICO
+
+Con los principios anteriores en mente, es posible crear un sistema de tramitación que encuentre el punto intermedio para poder controlar y guiar al usuario sin llevarlo por un camino rígido. Estos principios los fui deduciendo durante los meses iniciales de diseño y finalmente, buscando estudios sobre lo mismo, encontré un paper (entre otro que leí) que me confirmaba que el principio #1 ya llevaba unos años en los ámbitos de los estudiosos de estos asuntos. 
+Ver A Declarative Approach for Flexible Business Processes Management (2006) M. Pesic and W.M.P. van der Aalst https://www.vdaalst.com/publications/p333.pdf
+La estructura de un procedimiento genérico (que luego identifiqué uno a uno con los procedimientos de autorización de instalaciones de alta tensión) parte de varios conceptos:
+
+=LA SEMÁNTICA ESTÁ EN LOS TIPOS=
+En la gestión de datos múltiples siempre se almacenan los datos en tablas y las tablas en si dan el sentido al dato que contienen. Pero para un tramitador que intente generalizar y ser válido para expedientes complejos con mucha casuística, no es posible crear una tabla distinta para cada tipo, hay que agrupar. Una vez que se agrupa, uno de los campos de esa agrupación es la que le da la distinción, el tipo. Por una tabla con los expedientes puede contener datos relativos a los expedientes de diversos tipos y esa columna, el tipo, define y califica ese expediente en concreto. Este concepto que es bien conocido en programación, es imprescindible en este caso y conlleva a que las particularizaciones adicionales a la estructura general se deben hacer sin extender las columnas de la tabla principal, si no añadiendo relaciones entre esa tabla y otra que la enriquece. Es por eso que las tablas de la estructura principal suelen estar sin mucho contenido y son las tablas de tipos las que crecen si son necesario.
+
+=LA FECHA SE ASOCIA AL DOCUMENTO=
+Siguiendo el principio #2 y #3, y en correlación con el #4, no queda otro remedio que la fecha administrativa que define el procedimiento se asocie al documento en si y a nada más. Cualquier fecha está siempre asociada a un documento. Una fecha duplicada en dos sitios no es más que una fuente de errores.  
+
+=LA MÍNIMA UNIDAD DE TRABAJO ES SOBRE LOS DOCUMENTOS=
+Si se piensa bien, todo lo que hacemos en la Administración es crear documentos, notificar documentos, analizar documentos y esperar plazo a que llegue un documento. Hay un caso en el que no llega un documento si no el plazo que permite continuar. En definitiva hacemos tareas sobre documentos, algunas activas otras pasivas pero en definitiva para crear o conseguir documentos. 
+
+=CONCEPTO DE ESTRUCTURA ESFTT=
+Con todo lo anterior, y particularizando para un expediente administrativo cualquiera, la estructura mínima necesaria para organizar un tramitador es:
+
+Expediente: conjunto de documentos que conforman el procedimiento realizado. Un expediente se organza en solicitudes. Las solicitudes pertenecen a un expediente concreto.
+Solicitudes: Son el resultado de un acto expreso del administrado mediante la cual quiere conseguir un fin. Las solicitudes pueden convivir en paralelo en el mismo expediente. Las solicitudes están sujetas al concepto de obligación de resolver. Como regla general una solicitud siempre tiene debe tener una finalización.   
+Fases: Es la unidad en la que se divide el procedimiento administrativo que constituye un hito que permite continuar evolucionando la solicitud hacia otra fase distinta. La consecución de fases da lugar a la obtención de lo solicitado, cuando se culmina la fase finalizadora del procedimiento. Su precedencia y obligatoriedad de existencia está gobernado por la normativa
+Trámites: Un trámite es una agrupación de tareas que consiguen impulsar una fase a un estado del procedimiento que acerca a la fase a darse por completada. Los definen la normativa y siendo muy variados, caben como piezas usables por distintos tipos de fases. 
+Tareas: Una tarea es la unidad mínima de trabajo sobre un documento o conjunto de documentos que, realizados de manera ordenada, llevan a un trámite a su consecución. Manejan documentos que se consumen por la tarea y generan un documento justificante de la ejecución de la misma.
+
+=ASOCIACIÓN DOCUMENTO - TAREA=
+Cada documento está asociado a una o más tareas de tal forma que, habiendo solo un documento registrado en el sistema, cada tarea lo referencia según consuma ese documento o lo generen. Una sola copia del documento referenciado en distintas tareas. Siguiendo el principio de una sola fuente de la verdad, cualquier necesidad de asociación de un documento a algo que no sea una tarea se hace por referencia al documento, no una copia nueva.
+
+EL CONTEXTO DE UN EXPEDIENTE
+
+Un expediente, estructurado según hemos visto anteriormente, permite que, una tarea, un trámite, una fase o una solicitud esté contextualizado en el expediente en función de sus ancestros: Expediente>Solicitud>Fase>Trámite>Tarea. Evidentemente cada uno de los ESFTT tiene particularizaciones. En primer lugar por el tipo intrínseco. Tipo de expediente, de solicitud, de fase, de trámite, etc. Pero por otro lado hay particularizaciones adicionales relativas a las características propias de la naturaleza del expediente (suelo urbano/rústico, con figura ambiental o exento, etc.). Además, cada tarea, trámite o fase, tiene especializaciones en función del contexto donde se encuentre. No es lo mismo la tarea notificar en un contexto de análisis documental que en el contexto de la resolución o una publicación. 
+
+El contexto del expediente, los tipos de cada ESFTT, la existencia o no de ciertas fases y su estado, la fecha actual comparada con las fechas de los documentos que justifican los trámites y a su vez las fases, todo ese conjunto de datos forman el contexto del expediente. El contexto del expediente determina lo que puede o no puede hacerse en cada momento por el usuario según lo que establece la normativa. Por ejemplo, si el plazo de información pública no ha terminado, no es acorde a la normativa iniciar la fase de resolución. 
+
+Por otro lado, el propio contexto (o una parte de el) sirve para generar los escritos que se usan para dirigirse al interesado o terceros. Las fechas de los documentos, los datos básicos del expediente, el resumen de lo que se ha tramitado etc., ayudan a confeccionar los oficios y las resoluciones. 
+
+EL MOTOR DE REGLAS Y PLAZOS
+
+El concepto de motor de reglas se crea como un sistema de vigilancia que recibido un determinado contexto y una operación a realizar por el usuario y el sujeto sobre el que se actúa, revisa el conjunto de reglas escritas y devuelve un resultado de prohibición, aviso o nada sobre esa acción/sujeto. La forma de definir las reglas se hace de forma que el motor de reglas no tenga que conocer nada sobre el tramitador, y por tanto se diseña de forma agnóstica. 
+El ensamblador de contexto es la parte del tramitador que conoce perfectamente la estructura particular del mismo y prepara los datos que necesita el motor: sujeto (que es la particularización de la ruta ESFTT), la acción (normalmente crear o borrar) y un conjunto de variables a evaluar. Las reglas del motor no son más que particularizaciones de esos tres elementos y el motor de reglas solo las evalúa y devuelve si se prohíbe, avisa o nada. 
+
+El motor de plazos mira cuando vence una tarea, cómo va respecto a su vencimiento y las consecuencias del vencimiento.  Para ello lee el catálogo de plazos (norma, valor, unidad temporal y efectos) la fecha administrativa de los documentos y el calendario de días inhábiles. Solo las tareas (como actos de terceros) y los actos propios de la administración (obligación de resolver) tienen plazos. Los trámites y fases no tienen plazos, pero recogen el estado de sus tareas hijas como resultado de ellos mismos. Las los actos administrativos que se solicitan en las solicitudes (hay solicitudes que se completan con más de un acto administrativo) tienen sus propios plazos y se cuentan desde la fecha del documento de la solicitud. El motor de plazos permite pintar en el tramitador el estado de cada ESFTT así como darle la información necesaria al motor de reglas mediante el ensamblador de contexto. 
+
+EL CONTEXTO EN LA GENERACION DE ESCRITOS
+
+El contexto del expediente necesario para la generación de los escritos, como se comentó antes, se compila de forma parecida al ensamblador de contexto, recorriendo el contexto, pero para un ámbito concreto de cada plantilla de escrito. Lo realiza el "constructor del contexto". No calcula siempre un contexto fijo y completo como el ensamblador, si no que cada tipo de plantilla define su propio contexto y el constructor de contexto recopila lo necesario para cada tipo de plantilla que se quiere generar, y se lo entrega al generador de escritos.
+
+LAS AYUDAS AL USUARIO TRAMITADOR
+
+La tramitación de varios (en ocasiones muchos) expedientes en paralelo por parte de los usuarios requieren un conjunto de ayudas para que la gestión sea más eficaz. En general hace falta un sistema de seguimiento de los expedientes que están asignados a cada usuario así como un sistema de roles separados por usuario para evitar cambios indeseados en el sistema de tramitación o en los expedientes. 
+
+= USUARIOS CON ROLES= 
+Resulta necesario que los usuarios tengan roles para poder acotar la capacidad de cambios que pueden realizar. Así mismo la conjunción del rol en curso para un usuario específico, permite de forma automática el filtro de las vistas de los listados de seguimiento y las tareas propias de cada rol. Se distinguen un mínimo de 4 roles para cualquier sistema de tramitación: ADMINISTRADOR, SUPERVISOR, TRAMITADOR Y ADMINISTRATIVO. Las capacidades de modificación y vista de cada rol son acumulativas, es decir, todo lo que hace un administrativo lo puede hacer un tramitador pero no todo lo que puede hacer un tramitador lo puede hacer un administrativo, y así hasta el administrador que tiene poder total sobre cualquier cambio de datos.
+
+=SEGUIMIENTO DE EXPEDIENTES Y POOL DE TAREAS=
+Cada usuario tramitador necesita una ayuda por parte del sistema que le permita tomar decisiones de impulso de los expedientes. No es posible tener múltiples expedientes asignados a una persona sin que haya una visibilidad de conjunto, donde mediante semáforos se le proporcione ayuda a identificar los plazos legales vencidos así como las tareas que están pendiente de realizar por el usuario. A esto lo llamamos listado de seguimiento.
+
+Por otro lado los expedientes en su interacción con los administrados, con terceros consultados y con otros sistemas de tramitación externos (sistemas de notificación y publicación) requieren la incorporación de los documentos en el sistema asociando los mismos a las tareas que esperan que se produzcan. Esas actividades serían llevadas por los usuarios con rol administrativo de tal forma que sin tener ningún expediente asociado, el administrativo introduce los documentos externos que llegan al expediente asociándolas en las correspondientes tareas. El usuario tramitador y el expediente se benefician de este trabajo de clasificación y localización de los documentos que van llegando a la unidad o servicio. Este listado donde se muestran los documentos pendientes de clasificar y las tareas que esperan su asociación se denomina pool de tareas. en el se muestran las tareas de cada expediente que están incompletas y qué le falta de forma que el administrativo pueda asociar el documento que ha llegado desde el exterior.
+
+=VISION GLOBAL DEL EXPEDIENTE=
+Los expedientes complejos y específicamente tal y como se han estructurado en Solicitud>Fase>Trámite>Tarea requieren que el usuario tramitador pueda visualizar el expediente en su conjunto para comprender que partes están pendientes y cuales terminadas, de nuevo con el plazo de cada actividad administrativa sobrevolando en cada tarea que se realiza. Esta visualización se concibe como una vista de árbol con un nodo central (el expediente) y nodos intermedios SFTT que dejan ver el expediente en su totalidad y a su vez que permiten colapsarse para centrar la vista en un aspecto concreto del expediente
+
+LAS AYUDAS AL USUARIO SUPERVISOR
+
+El usuario con rol supervisor es la persona encargada de realizar dos actividades: mantener los datos relativos a la gestión del sistema de tramitación y realizar las tareas propias de supervisión del conjunto expedientes y usuarios del servicio. 
+
+=GESITÓN DEL SISTEMA=
+El usuario supervisor es el encargado del mantenimiento de las tablas que definen los valores configurables del sistema según el principio #6. Esas tablas hablarían de:
+- Tablas maestras ESFTT
+- Configuración del motor de reglas
+- Normas y variables del motor de reglas
+- Ítems técnicos de los proyectos
+- Tipos de documentos
+- Requisitos documentales de los expedientes
+- Catálogo de requerimientos tipo
+- Plantillas de escritos
+- Plazos legales y sus efectos
+- Configuración territorial de sedes y unidades
+- Firmantes en portafirmas
+- Gestión de usuarios y sus permisos
+- Asignaciones masivas de expedientes.
+
+=CONTROL DE LA UNIDAD ADMINISTRATIVA=
+Por otro lado el rol supervisor realiza las tareas propias de:
+- Estadísticas de los expedientes de su unidad
+- Auditoría de los técnicos y su carga de trabajo
+Alertas específicas de vencimientos
+Informes y exportaciones de expedientes para terceros
+
+Estos sistemas de gestión del sistema de tramitación así como la supervisión propiamente dicha, sería adaptable a los niveles provinciales y centrales.
