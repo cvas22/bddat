@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Un documento, varias tareas</title>
+<style>
+/* ===== Base común de las fichas BDDAT: copiar tal cual a cada ficha ===== */
+:root{
+  --fondo:#fff; --tarjeta:#F7F6F2; --borde:#D3D1C7; --borde-fuerte:#888780;
+  --texto:#2C2C2A; --texto-2:#5F5E5A;
+  --ida:#185FA5;  --ida-f:#E6F1FB;   /* azul: lo que entra, lo que se pide */
+  --ok:#3B6D11;   --ok-f:#EAF3DE;    /* verde: permitido, resultado, lo que sale bien */
+  --plan:#854F0B; --plan-f:#FAEEDA;  /* ámbar: aviso */
+  --no:#A32D2D;   --no-f:#FCEBEB;    /* rojo: prohibido, vencido */
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--fondo);overflow:hidden}
+body{font-family:"Segoe UI",Roboto,Arial,sans-serif;color:var(--texto)}
+
+/* Lienzo fijo de 1280x720 que se escala para caber en cualquier ventana */
+#escenario{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform-origin:center center}
+
+/* Aparición por pasos: cada elemento lleva data-paso="N" y se muestra al llegar a N */
+.paso{opacity:0;transform:translateY(10px);transition:opacity .5s ease,transform .5s ease}
+.paso.on{opacity:var(--op,1);transform:none}
+
+#ayuda{position:fixed;bottom:8px;left:0;right:0;text-align:center;font-size:14px;color:#B4B2A9;
+  transition:opacity .4s}
+@media (prefers-reduced-motion:reduce){.paso,#ayuda{transition:none}}
+
+/* Iconos de línea (el sprite está al principio del body) y flechas */
+.ico{fill:none;stroke:currentColor;stroke-width:var(--s,1.8);stroke-linecap:round;stroke-linejoin:round;flex:none}
+.fl{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* Cabecera, tarjetas y marcas */
+.cab{position:absolute;left:60px;right:60px;top:26px}
+.cab h1{font-size:40px;font-weight:600;line-height:1.1}
+.cab .sub{font-size:22px;color:var(--texto-2);margin-top:6px}
+.pn{display:inline-block;background:var(--ida);color:#fff;border-radius:12px;padding:0 14px;margin-right:14px;
+  font-size:32px;font-weight:700;vertical-align:2px}
+.tarjeta{background:var(--tarjeta);border:2px solid var(--borde);border-radius:18px;padding:18px 22px}
+.tarjeta.fuerte{border-color:var(--borde-fuerte)}
+.tarjeta.azul{background:var(--ida-f);border-color:var(--ida)}
+.tarjeta.verde{background:var(--ok-f);border-color:var(--ok)}
+.tarjeta.rojo{background:var(--no-f);border-color:var(--no)}
+.tarjeta.ambar{background:var(--plan-f);border-color:var(--plan)}
+.tarjeta.blanca{background:#fff}
+.tarjeta.punteada{background:transparent;border-style:dashed;border-color:var(--borde-fuerte)}
+.t1{font-size:26px;font-weight:600;line-height:1.15}
+.t2{font-size:21px;line-height:1.3;color:var(--texto-2)}
+.etq{display:inline-block;font-size:14px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;
+  border:2px solid currentColor;border-radius:8px;padding:0 8px;line-height:1.5}
+.c-ida{color:var(--ida)} .c-ok{color:var(--ok)} .c-no{color:var(--no)} .c-plan{color:var(--plan)} .c-2{color:var(--texto-2)}
+.cierre{position:absolute;left:60px;right:60px;bottom:30px;text-align:center;font-size:28px;font-weight:600;
+  border-top:2px solid var(--borde);padding-top:16px;background:#fff}
+
+/* ===== Propio de esta ficha ===== */
+.doc{position:absolute;left:500px;top:226px;width:280px;height:176px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:6px;text-align:center}
+.doc .t1{font-size:30px}
+.tarea{position:absolute;width:300px;height:96px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.tarea .t1{font-size:25px}
+.tarea .t2{font-size:19px}
+.refs{position:absolute;top:540px;width:250px;height:60px;display:flex;align-items:center;justify-content:center;
+  font-size:21px;border-style:dashed}
+.lienzo{position:absolute;left:0;top:0}
+.lienzo text{font-family:"Segoe UI",Roboto,Arial,sans-serif;font-size:21px;font-weight:600}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></symbol>
+  <symbol id="i-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-candado" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-abierto" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-aviso" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4.5M12 17.2v.01"/></symbol>
+  <symbol id="i-persona" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></symbol>
+  <symbol id="i-tablas" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></symbol>
+  <symbol id="i-lista" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="i-gorro" viewBox="0 0 24 24"><path d="M7 15v5h10v-5M7.5 15a4 4 0 0 1-1-7.7A4.5 4.5 0 0 1 12 4a4.5 4.5 0 0 1 5.5 3.3A4 4 0 0 1 16.5 15z"/></symbol>
+  <symbol id="i-pluma" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></symbol>
+  <symbol id="i-sobre" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
+  <symbol id="i-lupa" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></symbol>
+  <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="i-libro" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 1 2-2h13"/></symbol>
+  <symbol id="i-balanza" viewBox="0 0 24 24"><path d="M12 4v16M7 20h10M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></symbol>
+  <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6"/></symbol>
+  <symbol id="i-calendario" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-bandeja" viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/></symbol>
+  <symbol id="i-nube" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9z"/></symbol>
+  <symbol id="i-arbol" viewBox="0 0 24 24"><rect x="3" y="9" width="5" height="6" rx="1"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="16" y="16" width="5" height="5" rx="1"/><path d="M8 12h4V5.5h4M12 12v7.5h4"/></symbol>
+  <symbol id="i-motor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></symbol>
+  <symbol id="i-grafico" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-8"/></symbol>
+</svg>
+
+<div id="escenario">
+<div class="cab"><h1>Un documento, varias tareas</h1><div class="sub">Una sola copia del documento, referenciada por quien la necesita</div></div>
+<svg class="lienzo" width="1280" height="720" viewBox="0 0 1280 720" fill="none">
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1l8 4-8 4z" fill="#185FA5"/></marker>
+    <marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1l8 4-8 4z" fill="#3B6D11"/></marker>
+    <marker id="a3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1l8 4-8 4z" fill="#888780"/></marker>
+  </defs>
+  <g class="paso" data-paso="2"><path d="M360 314H496" stroke="#185FA5" stroke-width="3.5" marker-end="url(#a1)"/><text x="428" y="298" text-anchor="middle" fill="#185FA5">genera</text></g>
+  <g class="paso" data-paso="3"><path d="M784 290L916 236" stroke="#3B6D11" stroke-width="3.5" marker-end="url(#a2)"/><text x="838" y="246" text-anchor="middle" fill="#3B6D11" transform="rotate(-22 838 246)">consume</text>
+  <path d="M784 342L916 396" stroke="#3B6D11" stroke-width="3.5" marker-end="url(#a2)"/><text x="838" y="400" text-anchor="middle" fill="#3B6D11" transform="rotate(22 838 400)">consume</text></g>
+  <g class="paso" data-paso="4" stroke="#888780" stroke-width="2.5" stroke-dasharray="7 6"><path d="M250 540L560 410" marker-end="url(#a3)"/><path d="M640 540L640 412" marker-end="url(#a3)"/><path d="M1030 540L720 410" marker-end="url(#a3)"/></g>
+</svg>
+<div class="tarjeta fuerte doc paso" data-paso="1"><svg class="ico" width="60" height="60" style="--s:1.4"><use href="#i-doc"/></svg><div class="t1">Documento</div><div class="t2">una sola copia</div></div>
+<div class="tarjeta azul tarea paso" data-paso="2" style="left:60px;top:266px"><div class="t1">Tarea: elaborar</div><div class="t2">crea el documento</div></div>
+<div class="tarjeta verde tarea paso" data-paso="3" style="left:920px;top:186px"><div class="t1">Tarea: notificar</div><div class="t2">usa el documento</div></div>
+<div class="tarjeta verde tarea paso" data-paso="3" style="left:920px;top:350px"><div class="t1">Tarea: analizar</div><div class="t2">usa el documento</div></div>
+<div class="tarjeta punteada refs paso" data-paso="4" style="left:125px">Una vista</div>
+<div class="tarjeta punteada refs paso" data-paso="4" style="left:515px">Un escrito</div>
+<div class="tarjeta punteada refs paso" data-paso="4" style="left:905px">Un listado</div>
+<div class="cierre paso" data-paso="4" style="font-size:26px">Cualquier otra asociación se hace <b>por referencia al documento</b>, nunca con una copia nueva</div>
+</div>
+
+<div id="ayuda">← → o clic para avanzar</div>
+
+<script>
+(function(){
+  var els = [].slice.call(document.querySelectorAll('[data-paso]'));
+  var MAX = Math.max.apply(null, [1].concat(els.map(function(e){ return +e.getAttribute('data-paso'); })));
+  var paso = 1;
+  var esc = document.getElementById('escenario');
+  var ayuda = document.getElementById('ayuda');
+
+  function pintar(){
+    els.forEach(function(e){ e.classList.toggle('on', +e.getAttribute('data-paso') <= paso); });
+  }
+  function ir(n){
+    paso = Math.max(1, Math.min(MAX, n));
+    pintar();
+    ayuda.style.opacity = 0;
+  }
+  function escalar(){
+    var s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    esc.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+  }
+
+  document.addEventListener('keydown', function(ev){
+    var k = ev.key;
+    if (k === 'ArrowRight' || k === ' ' || k === 'PageDown' || k === 'Enter') { ir(paso + 1); ev.preventDefault(); }
+    else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace') { ir(paso - 1); ev.preventDefault(); }
+    else if (k === 'Home') ir(1);
+    else if (k === 'End') ir(MAX);
+  });
+  document.addEventListener('click', function(){ ir(paso + 1); });
+  window.addEventListener('resize', escalar);
+
+  escalar();
+  /* #todo muestra la ficha completa (útil para sacar una imagen); #paso=N empieza en el paso N */
+  var h = location.hash, m = h.match(/paso=(\d+)/);
+  if (h === '#todo') { paso = MAX; ayuda.style.display = 'none'; }
+  else if (m) paso = Math.max(1, Math.min(MAX, +m[1]));
+  requestAnimationFrame(pintar);
+})();
+</script>
+</body>
+</html>
