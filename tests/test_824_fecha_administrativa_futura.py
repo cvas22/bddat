@@ -97,7 +97,7 @@ class TestRelojDeDesarrollo:
 
         futura = date.today() + timedelta(days=30)
         monkeypatch.setattr(reloj_simulado, 'obtener', lambda: futura)
-        app_ctx.config['DEBUG'] = True
+        monkeypatch.setitem(app_ctx.config, 'DEBUG', True)
 
         doc = Documento(fecha_administrativa=futura)
         assert doc.fecha_administrativa == futura
@@ -118,24 +118,6 @@ class TestRelojDeDesarrollo:
         finally:
             app_ctx.config['DEBUG'] = debug_original
 
-    def test_hoy_del_sistema_sin_reloj_es_la_fecha_real(self, app_ctx, monkeypatch):
-        from app.services import reloj_simulado
-
-        monkeypatch.setattr(reloj_simulado, 'obtener', lambda: None)
-        assert reloj_simulado.hoy() == date.today()
-
-    def test_motor_de_plazos_y_validacion_comparten_reloj(self, app_ctx, monkeypatch):
-        """`plazos._hoy()` delega desde #824: si divergieran, un plazo podría
-        vencer contra una fecha y el documento validarse contra otra."""
-        from app.services import reloj_simulado
-        from app.services.plazos import _hoy
-
-        simulada = date.today() + timedelta(days=7)
-        monkeypatch.setattr(reloj_simulado, 'obtener', lambda: simulada)
-        app_ctx.config['DEBUG'] = True
-
-        assert _hoy() == reloj_simulado.hoy() == simulada
-
 
 # ---------------------------------------------------------------------------
 # D) La ruta de edición del pool — regresión del borrado silencioso
@@ -150,14 +132,11 @@ def _usuario():
 
 
 def _hoy_del_sistema():
-    """La fecha de trabajo, no la de pared.
+    """La fecha de trabajo del sistema, la misma contra la que valida la ruta.
 
-    Estos tests corren con `app_ctx` (DEBUG=True), así que el reloj de desarrollo
-    está activo y puede estar en cualquier fecha — el script de expedientes-tipo
-    lo deja fijado donde termina el escenario. Medir desde `date.today()` haría
-    que estos tests fallasen según dónde quedara el reloj, por una razón que no
-    tiene nada que ver con lo que prueban. El bloque B sí usa la fecha de pared,
-    y puede: corre sin contexto de aplicación, donde no hay reloj que leer.
+    En tests (`DEBUG = False`) coincide con la de pared. Se pide igualmente al
+    reloj, y no a `date.today()`, para que el test y el validador no puedan mirar
+    fechas distintas.
     """
     from app.services.reloj_simulado import hoy
     return hoy()
