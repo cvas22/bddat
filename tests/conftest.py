@@ -70,6 +70,31 @@ def app():
     return create_app('testing')
 
 
+@pytest.fixture(autouse=True)
+def _debug_sin_fugas(request):
+    """Falla si un test deja `app.config['DEBUG']` cambiado, y lo restaura.
+
+    `app` es de sesión: un `DEBUG` que se queda activo hace que todos los tests
+    siguientes lean `instance/reloj_simulado.txt`, y el fallo sale en otro fichero
+    (dos tests de `test_824` rompían seis de `test_885`). Para cambiarlo:
+    `monkeypatch.setitem(app.config, 'DEBUG', True)`, que restaura solo.
+
+    De uso automático por el orden: se deshace después que `monkeypatch`, así que
+    comprueba lo que de verdad queda. No hace nada si el test no usa `app`.
+    """
+    if 'app' not in request.fixturenames:
+        yield
+        return
+    app = request.getfixturevalue('app')
+    original = app.config['DEBUG']
+    yield
+    dejado = app.config['DEBUG']
+    app.config['DEBUG'] = original
+    assert dejado == original, (
+        f"{request.node.nodeid} deja app.config['DEBUG'] = {dejado!r}: "
+        "cámbialo con monkeypatch.setitem(app.config, 'DEBUG', ...)")
+
+
 @pytest.fixture(scope='function')
 def app_ctx(app):
     """Contexto de aplicación con rollback automático al terminar.
